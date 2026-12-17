@@ -12,7 +12,9 @@ does not emulate Windows, patch X-Plane, or claim native stereoscopic VR.
 - If poses stop for 400 ms, the saved pilot-head values are restored.
 
 The UDP socket is loopback-only. XPLM calls run on the simulator callback, never
-on the network receiver thread.
+on the network receiver thread. The plugin verifies that the host exposes XPLM
+2.0 or newer (required for the folder-style plugin package), and retries missing
+or read-only pilot-head datarefs at one-second intervals rather than every frame.
 
 ## Build and test (on macOS)
 

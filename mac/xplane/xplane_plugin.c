@@ -27,10 +27,9 @@ static XPLMDataRef refs[REF_COUNT];static float original[REF_COUNT];
 static int refs_ok,calibrated,changed,loop_registered,receiver_started;
 static VrminPose origin;static unsigned long applied_seq;
 static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;static Sample latest;
-static atomic_int stopping;static int fd=-1;static pthread_t thread;
-static double age(const struct timespec *t){
- struct timespec n;if(clock_gettime(CLOCK_MONOTONIC,&n))return 1e9;
- return (double)(n.tv_sec-t->tv_sec)+(double)(n.tv_nsec-t->tv_nsec)/1e9;}
+static atomic_int stopping;static int fd=-1;static pthread_t thread;static double next_ref_retry;
+static double now_seconds(void){struct timespec n;if(clock_gettime(CLOCK_MONOTONIC,&n))return 0.0;return (double)n.tv_sec+(double)n.tv_nsec/1e9;}
+static double age(const struct timespec *t){return now_seconds()-((double)t->tv_sec+(double)t->tv_nsec/1e9);}
 static void logline(const char *s){XPLMDebugString(s);}
 static int resolve_refs(void){
  refs_ok=1;
@@ -63,7 +62,7 @@ static void stop_receiver(void){
  close(fd);fd=-1;receiver_started=0;pthread_mutex_lock(&lock);memset(&latest,0,sizeof(latest));pthread_mutex_unlock(&lock);}
 static float flight_loop(float a,float b,int c,void *d){
  (void)a;(void)b;(void)c;(void)d;
- if(!refs_ok){resolve_refs();return refs_ok?-1.0f:1.0f;}
+ if(!refs_ok){double now=now_seconds();if(now>=next_ref_retry){resolve_refs();next_ref_retry=now+1.0;}return refs_ok?-1.0f:1.0f;}
  Sample s;pthread_mutex_lock(&lock);s=latest;pthread_mutex_unlock(&lock);
  if(!s.valid||age(&s.at)>STALE_SECONDS){restore_head();return .05f;}
  if(!calibrated){origin=s.pose;for(int i=0;i<REF_COUNT;i++)original[i]=XPLMGetDataf(refs[i]);calibrated=1;applied_seq=0;logline("VRmin X-Plane: headset pose received; recentered.\\n");}
@@ -77,6 +76,8 @@ static float flight_loop(float a,float b,int c,void *d){
   applied_seq=s.seq;changed=1;}
  return -1.0f;}
 VRMIN_EXPORT int XPluginStart(char *name,char *sig,char *desc){
+ int xp_version=0,xplm_version=0;XPLMHostApplicationID host=0;XPLMGetVersions(&xp_version,&xplm_version,&host);
+ if(xplm_version<200){logline("VRmin X-Plane: XPLM 2.0 or newer is required for folder packaging.\\n");return 0;}
  if(name)snprintf(name,256,"VRmin X-Plane");if(sig)snprintf(sig,256,"com.vrmin.xplane.mac");
  if(desc)snprintf(desc,256,"Experimental native macOS head-pose bridge; stereo VR not implied.");
  logline("VRmin X-Plane: plugin loaded.\\n");return 1;}
@@ -84,7 +85,7 @@ VRMIN_EXPORT void XPluginStop(void){
  if(loop_registered){XPLMUnregisterFlightLoopCallback(flight_loop,NULL);loop_registered=0;}
  restore_head();stop_receiver();}
 VRMIN_EXPORT int XPluginEnable(void){
- resolve_refs();if(!start_receiver())return 0;XPLMRegisterFlightLoopCallback(flight_loop,-1.0f,NULL);loop_registered=1;
+ resolve_refs();next_ref_retry=now_seconds()+1.0;if(!start_receiver())return 0;XPLMRegisterFlightLoopCallback(flight_loop,-1.0f,NULL);loop_registered=1;
  logline("VRmin X-Plane: waiting for Quest poses on 127.0.0.1:9002.\\n");return 1;}
 VRMIN_EXPORT void XPluginDisable(void){
  if(loop_registered){XPLMUnregisterFlightLoopCallback(flight_loop,NULL);loop_registered=0;}restore_head();stop_receiver();}
