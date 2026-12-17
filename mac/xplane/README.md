@@ -9,7 +9,7 @@ does not emulate Windows, patch X-Plane, or claim native stereoscopic VR.
 - `mac/server.py` checks the packet and relays it to `127.0.0.1:9002` over UDP.
 - The X-Plane plugin validates all 77 values, then extracts the two eye poses on a background thread.
 - X-Plane's flight-loop callback applies head yaw, pitch, roll and bounded position.
-- If poses stop for 400 ms, the saved pilot-head values are restored.
+- If poses stop for 1 s, the saved pilot-head values are restored. Shorter gaps hold the last pose.
 
 The UDP port is fixed at 9002 in both the Host and plugin. It is deliberately
 not independently configurable because the simulator plugin runs in a separate
