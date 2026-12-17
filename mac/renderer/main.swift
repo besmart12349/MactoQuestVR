@@ -38,7 +38,7 @@ signal(SIGPIPE, SIG_IGN)
 
 // MARK: - Configuración (se puede cambiar con variables de entorno)
 let env = ProcessInfo.processInfo.environment
-let EYE = Int(env["VR_EYE"] ?? "") ?? 1024          // resolución por ojo (cuadrada)
+let EYE = Int(env["VR_EYE"] ?? "") ?? 1832          // resolución por ojo (cuadrada)
 // Foveated encoding (VR_FOV = "nivel,centro,cx izq,cx der,cy"; nivel 0 = apagado): antes de codificar, el borde de
 // cada ojo se achica y el centro queda igual; el Quest lo vuelve a estirar. Se codifica una imagen más chica:
 // menos demora y más calidad en el centro con los mismos Mbps. El juego dibuja igual (EYE por ojo).
@@ -429,13 +429,13 @@ enum GpuShare {
     }
 }
 let FPS = Int(env["VR_FPS"] ?? "") ?? 72
-let BITRATE = (Int(env["VR_MBPS"] ?? "") ?? 25) * 1_000_000
+let BITRATE = (Int(env["VR_MBPS"] ?? "") ?? 80) * 1_000_000
 /// Códec del video de los juegos: HEVC (H.265, por defecto) o H.264 (VR_CODEC=h264). Si la Mac no puede HEVC, se usa H.264.
 var CODEC_HEVC = (env["VR_CODEC"] ?? "hevc") != "h264"
 /// Los ajustes generales de los juegos (los de «Todos los juegos»). Los que corren ahora (VR_EYE…) pueden ser los de un juego.
-let GEN_EYE = Int(env["VR_GEN_EYE"] ?? "") ?? Int(env["VR_EYE"] ?? "") ?? 1024
+let GEN_EYE = Int(env["VR_GEN_EYE"] ?? "") ?? Int(env["VR_EYE"] ?? "") ?? 1832
 let GEN_FPS = Int(env["VR_GEN_FPS"] ?? "") ?? Int(env["VR_FPS"] ?? "") ?? 72
-let GEN_MBPS = Int(env["VR_GEN_MBPS"] ?? "") ?? Int(env["VR_MBPS"] ?? "") ?? 25
+let GEN_MBPS = Int(env["VR_GEN_MBPS"] ?? "") ?? Int(env["VR_MBPS"] ?? "") ?? 80
 let GEN_FOV = env["VR_GEN_FOV"] ?? env["VR_FOV"] ?? "0"
 let EXTRA_CUBES = Int(env["VR_CUBES"] ?? "") ?? 0    // carga extra para la GPU (pruebas)
 // Escritorio y ventanas (se cambian en vivo desde Ajustes en el Quest)
@@ -666,10 +666,34 @@ final class Encoder {
             set(kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_High_AutoLevel, quiet: true)
         }
         set(kVTCompressionPropertyKey_AllowFrameReordering, kCFBooleanFalse)
-        // Menos espera por cuadro: velocidad antes que calidad (la calidad la da la tasa de bits) y sin modo de ahorro
-        set(kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, kCFBooleanTrue, quiet: true)
+        // Calidad primero: desactivar la preferencia por velocidad permite al encoder usar más bits
+        // para conservar detalle. Si el encoder no admite esta propiedad, volver al modo de velocidad.
+        if !set(kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, kCFBooleanFalse, quiet: true) {
+            set(kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, kCFBooleanTrue, quiet: true)
+            print("[mac] El encoder no admite el perfil de calidad; uso el perfil de velocidad compatible")
+        } else {
+            print("[mac] Perfil de codificación: calidad prioritaria")
+        }
         set(kVTCompressionPropertyKey_MaximizePowerEfficiency, kCFBooleanFalse, quiet: true)
-        set(kVTCompressionPropertyKey_AverageBitRate, NSNumber(value: BITRATE))
+        // Escalera de bitrate: solicitar 80 Mbps por defecto; si VideoToolbox rechaza el valor,
+        // probar tasas inferiores en orden antes de continuar con la sesión.
+        var activeBitrate = BITRATE
+        if !set(kVTCompressionPropertyKey_AverageBitRate, NSNumber(value: activeBitrate), quiet: true) {
+            let fallbacks = [60, 40, 25].map { $0 * 1_000_000 }.filter { $0 < BITRATE }
+            var accepted = false
+            for candidate in fallbacks {
+                if set(kVTCompressionPropertyKey_AverageBitRate, NSNumber(value: candidate), quiet: true) {
+                    activeBitrate = candidate
+                    accepted = true
+                    break
+                }
+            }
+            if accepted {
+                print("[mac] Bitrate solicitado rechazado; fallback a \(activeBitrate / 1_000_000) Mbps")
+            } else {
+                print("[mac] Aviso: el encoder no confirmó el bitrate solicitado ni los valores alternativos")
+            }
+        }
         set(kVTCompressionPropertyKey_ExpectedFrameRate, NSNumber(value: FPS))
         set(kVTCompressionPropertyKey_MaxKeyFrameInterval, NSNumber(value: FPS * 2))
         VTCompressionSessionPrepareToEncodeFrames(session)
