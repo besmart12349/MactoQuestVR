@@ -60,6 +60,10 @@ let QUALITY_PRESETS: [QualityPreset] = [
     QualityPreset(id: "medio", name: "Medio", forMac: "MacBook Air, Mac mini e iMac (M1 a M4)", eye: 1280, fps: 90, mbps: 70, level: 2),
     QualityPreset(id: "alto", name: "Alto", forMac: "MacBook Pro y Mac mini con chip Pro", eye: 1536, fps: 90, mbps: 100, level: 3),
     QualityPreset(id: "ultra", name: "Ultra", forMac: "Chip Max o Ultra (MacBook Pro, Mac Studio)", eye: 2048, fps: 90, mbps: 150, level: 4),
+    // Quest 2 (XR2 decoder, 6 GB memory, 1832 px panel). Opt-in: never recommended automatically.
+    QualityPreset(id: "q2-bajo", name: "Quest 2 · Bajo", forMac: "Quest 2: el más liviano, para Wi-Fi lento", eye: 896, fps: 72, mbps: 40, level: 1),
+    QualityPreset(id: "q2-medio", name: "Quest 2 · Medio", forMac: "Quest 2: equilibrado", eye: 1280, fps: 72, mbps: 60, level: 2),
+    QualityPreset(id: "q2-alto", name: "Quest 2 · Alto (opcional)", forMac: "Quest 2: calidad alta, opcional; puede trabarse en Wi-Fi lento", eye: 1832, fps: 72, mbps: 80, level: 3),
 ]
 /// El ajuste pensado para este chip
 func qualityRecommended(_ chip: String) -> String {
