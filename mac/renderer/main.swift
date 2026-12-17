@@ -957,7 +957,10 @@ final class Renderer {
 
         let rp = MTLRenderPassDescriptor()
         // (con foveated encoding se dibuja la imagen completa y después se achica el borde)
-        let fv = Foveator.shared, full = fv?.source(SW, SH, .bgra8Unorm)
+        // Sin foveación no necesitamos una textura intermedia ni un pase GPU adicional.
+        // Si Foveator no está disponible, el renderizador sigue dibujando directamente en la textura de salida.
+        let fv = FOVEA.on ? Foveator.shared : nil
+        let full = fv?.source(SW, SH, .bgra8Unorm)
         rp.colorAttachments[0].texture = full ?? tex
         rp.colorAttachments[0].loadAction = .clear
         rp.colorAttachments[0].clearColor = MTLClearColor(red: 0.10, green: 0.06, blue: 0.14, alpha: 1)
@@ -991,7 +994,7 @@ final class Renderer {
             }
         }
         enc.endEncoding()
-        if let fv, let full { fv.warp(cb, full, into: tex) }
+        if FOVEA.on, let fv, let full { fv.warp(cb, full, into: tex) }
 
         let n = shared.nextFrameNo()
         let key = shared.takeKey()
