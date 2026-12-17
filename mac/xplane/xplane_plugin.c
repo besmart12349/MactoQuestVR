@@ -45,6 +45,8 @@ typedef struct {
 static XPLMDataRef datarefs[REF_COUNT];
 static float original_values[REF_COUNT];
 static int datarefs_writable;
+static int datarefs_state_logged = -1;
+static int link_up;  /* 1 while fresh headset poses are arriving (for logging only) */
 static int calibrated;
 static int view_changed;
 static int flight_loop_registered;
@@ -86,9 +88,13 @@ static int resolve_datarefs(void) {
         }
     }
 
-    log_message(datarefs_writable
-        ? "VRmin X-Plane: six pilot-head datarefs are writable.\n"
-        : "VRmin X-Plane: pilot-head datarefs unavailable/read-only; retrying.\n");
+    /* Log only when the state changes, not on every one-second retry. */
+    if (datarefs_writable != datarefs_state_logged) {
+        log_message(datarefs_writable
+            ? "VRmin X-Plane: six pilot-head datarefs are writable.\n"
+            : "VRmin X-Plane: pilot-head datarefs unavailable/read-only; retrying.\n");
+        datarefs_state_logged = datarefs_writable;
+    }
     return datarefs_writable;
 }
 
@@ -232,8 +238,16 @@ static float flight_loop(float elapsed_since_last_call,
     pthread_mutex_unlock(&sample_mutex);
 
     if (!sample.valid || sample_age(&sample.received_at) > LOST_SECONDS) {
+        if (link_up) {
+            log_message("VRmin X-Plane: no headset poses for 1 s; view restored.\n");
+            link_up = 0;
+        }
         restore_view();
         return 0.05f;
+    }
+    if (!link_up) {
+        log_message("VRmin X-Plane: receiving headset poses.\n");
+        link_up = 1;
     }
 
     if (!calibrated) {
@@ -315,6 +329,8 @@ VRMIN_EXPORT void XPluginStop(void) {
 }
 
 VRMIN_EXPORT int XPluginEnable(void) {
+    link_up = 0;
+    datarefs_state_logged = -1;
     (void)resolve_datarefs();
     next_dataref_retry = monotonic_seconds() + 1.0;
 

@@ -16,6 +16,7 @@ RENDER_PORT = int(os.environ.get("RENDER_PORT", "9000"))
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 FPS = int(os.environ.get("VR_FPS", "72"))
 MAX_BACKLOG = 1_500_000  # bytes pendientes por cliente antes de descartar video
+MAX_WS_MESSAGE = 1 << 20  # bytes; a larger WebSocket message closes the connection
 
 # X-Plane native macOS plugin: local-only pose relay. If no plugin is installed,
 # the UDP datagram is simply ignored and the existing VRmin path is unchanged.
@@ -25,18 +26,21 @@ xplane_pose_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
 def forward_xplane_pose(data):
     xr = data.get("xr")
-    if not isinstance(xr, list) or len(xr) != 77:
+    if xr is None:
         return
-    if not all(type(value) in (int, float) and math.isfinite(value) for value in xr):
-        return
-    if xr[0] < 0.5:
+    if not isinstance(xr, list) or len(xr) != 77 or \
+            not all(type(value) in (int, float) and math.isfinite(value) for value in xr) or xr[0] < 0.5:
+        S["xp_drop"] += 1
         return
     try:
         payload = json.dumps({"xr": xr}, separators=(",", ":")).encode("ascii")
         if len(payload) <= 1400:
             xplane_pose_socket.sendto(payload, ("127.0.0.1", XPLANE_POSE_PORT))
+            S["xp_sent"] += 1
+        else:
+            S["xp_drop"] += 1
     except (OSError, ValueError):
-        pass
+        S["xp_drop"] += 1
 
 
 clients = {}            # writer -> {"need_key": bool}
@@ -46,7 +50,7 @@ S = {}
 
 def reset_stats():
     S.update(poses=0, rtts=[], last=None, vframes=0, vbytes=0, enc_ms=[], dropped=0, achunks=0,
-             _diag=S.get("_diag"))
+             xp_sent=0, xp_drop=0, _diag=S.get("_diag"))
 
 
 reset_stats()
@@ -160,15 +164,18 @@ async def websocket(reader, writer, headers):
     send_text(writer, json.dumps({"type": "config", "fps": FPS}))
     ask_keyframe()
     print(f"[+] Quest conectado desde {peer[0] if peer else '?'}", flush=True)
+    frag = None  # partial text message, while its frames are still arriving
     try:
         while True:
-            hdr = await reader.readexactly(2)
-            b1, b2 = hdr
-            opcode, length = b1 & 0x0F, b2 & 0x7F
+            b1, b2 = await reader.readexactly(2)
+            fin, opcode, length = b1 & 0x80, b1 & 0x0F, b2 & 0x7F
             if length == 126:
                 length = struct.unpack(">H", await reader.readexactly(2))[0]
             elif length == 127:
                 length = struct.unpack(">Q", await reader.readexactly(8))[0]
+            if length > MAX_WS_MESSAGE:
+                print("[-] Quest envió un mensaje demasiado grande; se corta la conexión", flush=True)
+                break
             mask = await reader.readexactly(4) if b2 & 0x80 else b""
             payload = bytearray(await reader.readexactly(length))
             if mask:
@@ -179,9 +186,17 @@ async def websocket(reader, writer, headers):
             if opcode == 0x9:
                 ws_frame(writer, 0xA, bytes(payload))
                 continue
-            if opcode != 0x1:
+            if opcode == 0x1:
+                frag = payload
+            elif opcode == 0x0 and frag is not None:
+                frag += payload
+                if len(frag) > MAX_WS_MESSAGE:
+                    break
+            else:
                 continue
-            on_quest_message(writer, payload.decode("utf-8", "replace"))
+            if fin:
+                message, frag = bytes(frag), None
+                on_quest_message(writer, message.decode("utf-8", "replace"))
     finally:
         clients.pop(writer, None)
         print("[-] Quest desconectado", flush=True)
@@ -348,6 +363,9 @@ async def reporter():
             print("  [visor] subida:", diag.get("up"), "| cuadro:", diag.get("fmt") or "-",
                   "| pixel muestra:", diag.get("pix") or "-", "| codec:", diag.get("codec"),
                   "| errores:", (diag.get("glErr") or "") + " " + (diag.get("derr") or ""), flush=True)
+        if snap["xp_sent"] or snap["xp_drop"]:
+            parts.append(f"| X-Plane {snap['xp_sent']:3d} sent" +
+                         (f", {snap['xp_drop']} dropped" if snap["xp_drop"] else ""))
         if isinstance(last.get("vfps"), (int, float)):
             parts.append(f"| Visor {last['vfps']:3.0f} fps")
         if isinstance(last.get("m2p"), (int, float)):
