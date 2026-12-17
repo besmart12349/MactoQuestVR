@@ -24,11 +24,17 @@ mac/xplane/build/VRminXPlane/mac.xpl.
 
 ## Install
 
-Quit X-Plane and run:
+Quit X-Plane and run one of these:
+
+From the source repository:
 
     bash mac/xplane/install-plugin.sh "/Applications/X-Plane 11.app"
 
-Restart X-Plane and check Plugins > Plugin Admin for VRmin X-Plane.
+From the packaged VRmin Host app:
+
+    bash "/Applications/VRmin Host.app/Contents/Resources/qvb/xplane/install-plugin.sh" "/Applications/X-Plane 11.app"
+
+The Host package includes the compiled plugin, so the second command does not need to rebuild it. Restart X-Plane and check Plugins > Plugin Admin for VRmin X-Plane.
 
 ## Use
 

@@ -27,7 +27,7 @@ swc() {
 }
 
 rm -rf "$NUEVA"
-mkdir -p "$NUEVA/Contents/MacOS" "$R/web" "$R/openxr"
+mkdir -p "$NUEVA/Contents/MacOS" "$R/web" "$R/openxr" "$R/xplane"
 cp app/Info.plist "$NUEVA/Contents/Info.plist"
 echo "1/3 Compilando la app..."
 swc app/compilacion.log -O -parse-as-library app/VRminHostApp.swift app/Biblioteca.swift app/Idioma.swift app/Tutoriales.swift app/LogEn.swift -o "$NUEVA/Contents/MacOS/VRminHost" || falla app/compilacion.log
@@ -49,6 +49,10 @@ cp app/recursos/*.sh app/recursos/*.py app/recursos/*.json "$R/"
 cp app/recursos/LICENCIAS_DE_TERCEROS.md "$R/"
 mkdir -p "$R/steam" && cp app/recursos/steam/steamwebhelper.exe app/recursos/steam/ocultar_steam.exe "$R/steam/"
 cp server.py "$R/"
+# Build and bundle the experimental native macOS X-Plane plugin.
+bash xplane/build-plugin.sh "$R/xplane/VRminXPlane" || { echo ">>> X-Plane plugin build failed"; rm -rf "$NUEVA"; exit 1; }
+cp xplane/install-plugin.sh xplane/README.md "$R/xplane/"
+chmod +x "$R/xplane/install-plugin.sh"
 cp web/index.html "$R/web/"
 cp openxr/questvrbridge_openxr.dll openxr/questvrbridge_openxr.json "$R/openxr/"
 [ -f openxr/questvrbridge_openxr32.dll ] && cp openxr/questvrbridge_openxr32.dll openxr/questvrbridge_openxr32.json "$R/openxr/"
