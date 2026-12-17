@@ -8,7 +8,7 @@ QuestVRBridge - servidor puente (etapa 2).
 - Renderizador -> Quest: cuadros de video H.264 (binario, con prefijo de largo).
 Solo usa la biblioteca estándar de Python.
 """
-import asyncio, base64, hashlib, json, os, socket, ssl, struct, sys, time
+import asyncio, base64, hashlib, json, math, os, socket, ssl, struct, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = int(os.environ.get("PORT", "8443"))
@@ -16,6 +16,28 @@ RENDER_PORT = int(os.environ.get("RENDER_PORT", "9000"))
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 FPS = int(os.environ.get("VR_FPS", "72"))
 MAX_BACKLOG = 1_500_000  # bytes pendientes por cliente antes de descartar video
+
+# X-Plane native macOS plugin: local-only pose relay. If no plugin is installed,
+# the UDP datagram is simply ignored and the existing VRmin path is unchanged.
+XPLANE_POSE_PORT = int(os.environ.get("VRMIN_XPLANE_POSE_PORT", "9002"))
+xplane_pose_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+
+def forward_xplane_pose(data):
+    xr = data.get("xr")
+    if not isinstance(xr, list) or len(xr) != 77:
+        return
+    if not all(type(value) in (int, float) and math.isfinite(value) for value in xr):
+        return
+    if xr[0] < 0.5:
+        return
+    try:
+        payload = json.dumps({"xr": xr}, separators=(",", ":")).encode("ascii")
+        if len(payload) <= 1400:
+            xplane_pose_socket.sendto(payload, ("127.0.0.1", XPLANE_POSE_PORT))
+    except (OSError, ValueError):
+        pass
+
 
 clients = {}            # writer -> {"need_key": bool}
 renderer = {"w": None}
@@ -177,6 +199,7 @@ def on_quest_message(writer, text):
         send_text(writer, json.dumps({"type": "echo", "t": data.get("t")}))
         S["poses"] += 1
         S["last"] = data
+        forward_xplane_pose(data)
         if isinstance(data.get("rtt"), (int, float)):
             S["rtts"].append(data["rtt"])
         w = renderer["w"]

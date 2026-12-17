@@ -45,6 +45,10 @@ jobs:
           N="vrmin.prueba.$$"
           "$T/gst" servidor "$N" & sleep 3
           if R=$("$T/gst" cliente "$N" 2>&1); then echo "::notice::Copia directa: $R"; else echo "::warning::Copia directa: $R"; fi
+      - name: X-Plane macOS plugin and pose protocol tests
+        run: |
+          bash mac/xplane/test.sh
+          bash mac/xplane/build-plugin.sh "$RUNNER_TEMP/VRminXPlane"
       - name: App
         run: |
           xcrun swiftc -O -parse-as-library mac/app/VRminHostApp.swift mac/app/Biblioteca.swift mac/app/Idioma.swift mac/app/Tutoriales.swift mac/app/LogEn.swift -o "$RUNNER_TEMP/VRminHost" 2> "$RUNNER_TEMP/err2.txt" || { grep -m15 "error:" "$RUNNER_TEMP/err2.txt" | while read -r l; do echo "::error::$l"; done; exit 1; }

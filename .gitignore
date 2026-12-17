@@ -17,3 +17,6 @@ mac/test/gpu_name.inc
 *.jks
 *.keystore
 quest-app/keystore/
+
+# Generated X-Plane plugin build artifacts
+mac/xplane/build/
