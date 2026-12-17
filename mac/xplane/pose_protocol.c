@@ -164,10 +164,10 @@ void vrmin_pose_delta(const VrminPose *origin, const VrminPose *current,
         }
 
         ypr[0] = atan2(2.0 * (w * y + x * z),
-                       1.0 - 2.0 * (y * y + z * z));
+                       1.0 - 2.0 * (x * x + y * y));
         ypr[1] = asin(sin_pitch);
         ypr[2] = atan2(2.0 * (w * z + x * y),
-                       1.0 - 2.0 * (x * x + y * y));
+                       1.0 - 2.0 * (x * x + z * z));
     }
 
     for (int i = 0; i < 3; ++i) {

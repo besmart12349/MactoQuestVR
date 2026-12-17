@@ -77,6 +77,32 @@ int main(void) {
           fabs(translation[1] - 0.2) < 1e-8,
           "calculate positional delta");
 
+    /* Combined yaw (Y), pitch (X), roll (Z) as q = qy * qx * qz. */
+    {
+        const double yaw = 0.6, pitch = 0.3, roll = 0.4;
+        const double qy[4] = {0, sin(yaw / 2), 0, cos(yaw / 2)};
+        const double qx[4] = {sin(pitch / 2), 0, 0, cos(pitch / 2)};
+        const double qz[4] = {0, 0, sin(roll / 2), cos(roll / 2)};
+        const double a[4] = {
+            qy[3] * qx[0] + qy[0] * qx[3] + qy[1] * qx[2] - qy[2] * qx[1],
+            qy[3] * qx[1] - qy[0] * qx[2] + qy[1] * qx[3] + qy[2] * qx[0],
+            qy[3] * qx[2] + qy[0] * qx[1] - qy[1] * qx[0] + qy[2] * qx[3],
+            qy[3] * qx[3] - qy[0] * qx[0] - qy[1] * qx[1] - qy[2] * qx[2]
+        };
+        VrminPose combined = {{0, 0, 0}, {0, 0, 0, 1}};
+        combined.q[0] = a[0] * qz[3] + a[3] * qz[0] + a[1] * qz[2] - a[2] * qz[1];
+        combined.q[1] = a[1] * qz[3] - a[0] * qz[2] + a[3] * qz[1] + a[2] * qz[0];
+        combined.q[2] = a[2] * qz[3] + a[0] * qz[1] - a[1] * qz[0] + a[3] * qz[2];
+        combined.q[3] = a[3] * qz[3] - a[0] * qz[0] - a[1] * qz[1] - a[2] * qz[2];
+        double combined_ypr[3];
+        double combined_xyz[3];
+        vrmin_pose_delta(&origin, &combined, combined_ypr, combined_xyz);
+        CHECK(fabs(combined_ypr[0] - yaw) < 1e-6 &&
+              fabs(combined_ypr[1] - pitch) < 1e-6 &&
+              fabs(combined_ypr[2] - roll) < 1e-6,
+              "extract combined yaw, pitch and roll");
+    }
+
     CHECK(build_packet(buffer, sizeof(buffer), XR_VALUE_COUNT, 0, 1.0, 1.0),
           "build untracked packet");
     CHECK(!vrmin_parse_pose(buffer, &pose), "reject untracked pose");
