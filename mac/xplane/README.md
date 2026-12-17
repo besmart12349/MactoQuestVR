@@ -7,11 +7,11 @@ does not emulate Windows, patch X-Plane, or claim native stereoscopic VR.
 
 - Quest sends VRmin its existing 77-number OpenXR pose packet.
 - mac/server.py validates it and relays it to 127.0.0.1:9002 via loopback UDP.
-- The X-Plane plugin receives it on a background thread.
+- The Host forwards the packet to the fixed loopback UDP port 9002. The plugin validates the complete 77-number `xr` array before using the two eye poses. The X-Plane plugin receives it on a background thread.
 - X-Plane's flight-loop callback applies head yaw, pitch, roll and bounded position.
 - If poses stop for 400 ms, the saved pilot-head values are restored.
 
-The UDP socket is loopback-only. XPLM calls run on the simulator callback, never
+The UDP port is fixed at 9002 in both the Host and plugin; it is deliberately not independently configurable because the simulator plugin runs in a separate process. The UDP socket is loopback-only. XPLM calls run on the simulator callback, never
 on the network receiver thread. The plugin verifies that the host exposes XPLM
 2.0 or newer (required for the folder-style plugin package), and retries missing
 or read-only pilot-head datarefs at one-second intervals rather than every frame.
@@ -54,7 +54,8 @@ per-eye projection, full-FOV presentation, controller mapping, or a dedicated
 Host-mode selector. True stereoscopic VR remains a separate research gate.
 
 Pilot-head dataref writability, units, axis signs and visible response must be
-validated in the target X-Plane 11 build. Stale tracking restores saved view values.
+validated in the target X-Plane 11 build. The current bridge is intentionally a
+head-tracked desktop view and does not promise stereoscopic output. Stale tracking restores saved view values.
 
 The minimal XPLM ABI declarations are limited to the functions used here and
 should be compared against Laminar Research's SDK headers for the target version.

@@ -19,7 +19,7 @@ MAX_BACKLOG = 1_500_000  # bytes pendientes por cliente antes de descartar video
 
 # X-Plane native macOS plugin: local-only pose relay. If no plugin is installed,
 # the UDP datagram is simply ignored and the existing VRmin path is unchanged.
-XPLANE_POSE_PORT = int(os.environ.get("VRMIN_XPLANE_POSE_PORT", "9002"))
+XPLANE_POSE_PORT = 9002  # Must match PORT in mac/xplane/xplane_plugin.c.
 xplane_pose_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
 
