@@ -124,6 +124,15 @@ int main(void) {
           "build zero-quaternion packet");
     CHECK(!vrmin_parse_pose(buffer, &pose), "reject zero quaternion");
 
+    /* Origin turned 90 degrees about Y faces world -X, so a 0.1 m step
+       along world -X must read as 0.1 m forward (-Z) in the origin frame. */
+    VrminPose turned_origin = {{0, 0, 0}, {0, sin(PI / 4.0), 0, cos(PI / 4.0)}};
+    VrminPose stepped = {{-0.1, 0, 0}, {0, sin(PI / 4.0), 0, cos(PI / 4.0)}};
+    vrmin_pose_delta(&turned_origin, &stepped, angles, translation);
+    CHECK(fabs(translation[0]) < 1e-8 && fabs(translation[1]) < 1e-8 &&
+          fabs(translation[2] - (-0.1)) < 1e-8,
+          "express translation in the calibration frame");
+
     puts("VRmin X-Plane pose protocol tests passed");
     return 0;
 }

@@ -170,7 +170,19 @@ void vrmin_pose_delta(const VrminPose *origin, const VrminPose *current,
                        1.0 - 2.0 * (x * x + z * z));
     }
 
+    /* Express the head offset in the calibration frame, so "forward" is
+       the direction the user faced when recentering. */
+    const double offset[4] = {
+        current->p[0] - origin->p[0],
+        current->p[1] - origin->p[1],
+        current->p[2] - origin->p[2],
+        0.0
+    };
+    double rotated[4];
+    quaternion_multiply(inverse_origin, offset, rotated);
+    double local[4];
+    quaternion_multiply(rotated, origin->q, local);
     for (int i = 0; i < 3; ++i) {
-        xyz[i] = current->p[i] - origin->p[i];
+        xyz[i] = local[i];
     }
 }

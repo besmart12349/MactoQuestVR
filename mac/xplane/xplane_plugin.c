@@ -17,7 +17,8 @@
 #include <unistd.h>
 
 #define PORT 9002
-#define STALE_SECONDS 0.40
+/* Brief gaps (Wi-Fi hiccups) hold the last pose; only a longer loss resets the view. */
+#define LOST_SECONDS 1.00
 #define MAX_TRANSLATION 0.30
 #define RAD_TO_DEG 57.29577951308232
 
@@ -230,7 +231,7 @@ static float flight_loop(float elapsed_since_last_call,
     sample = latest_sample;
     pthread_mutex_unlock(&sample_mutex);
 
-    if (!sample.valid || sample_age(&sample.received_at) > STALE_SECONDS) {
+    if (!sample.valid || sample_age(&sample.received_at) > LOST_SECONDS) {
         restore_view();
         return 0.05f;
     }
